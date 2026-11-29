@@ -1666,40 +1666,6 @@ impl<T: num_traits::ops::checked::CheckedDiv> num_traits::ops::checked::CheckedD
     }
 }
 #[cfg(feature = "num-traits")]
-impl<X, M, B, Y, MM1, S1, MM2, S2>
-    num_traits::MulAdd<Quantity<M, MM2, S2>, Quantity<B, MM1::Plus<MM2>, S1::Plus<S2>>>
-    for Quantity<X, MM1, S1>
-where
-    X: num_traits::MulAdd<M, B, Output = Y>,
-    MM1: Integer,
-    S1: Integer,
-    MM2: Integer,
-    S2: Integer,
-{
-    type Output = Quantity<Y, MM1::Plus<MM2>, S1::Plus<S2>>;
-    #[inline]
-    fn mul_add(
-        self,
-        m: Quantity<M, MM2, S2>,
-        b: Quantity<B, MM1::Plus<MM2>, S1::Plus<S2>>,
-    ) -> Quantity<Y, MM1::Plus<MM2>, S1::Plus<S2>> {
-        Quantity::new(self.2.mul_add(m.2, b.2))
-    }
-}
-#[cfg(feature = "num-traits")]
-impl<X, M, B, MM, S> num_traits::MulAddAssign<Dimensionless<M>, Quantity<B, MM, S>>
-    for Quantity<X, MM, S>
-where
-    X: num_traits::MulAddAssign<M, B>,
-    MM: Integer,
-    S: Integer,
-{
-    #[inline(always)]
-    fn mul_add_assign(&mut self, m: Dimensionless<M>, b: Quantity<B, MM, S>) {
-        self.2.mul_add_assign(m.2, b.2);
-    }
-}
-#[cfg(feature = "num-traits")]
 impl<T, MM, S> num_traits::cast::AsPrimitive<T> for Quantity<T, MM, S>
 where
     T: Copy + 'static,
@@ -1732,6 +1698,40 @@ impl From<Dimensionless<i64>> for DimensionlessInteger {
     #[inline(always)]
     fn from(was: Dimensionless<i64>) -> DimensionlessInteger {
         Self(was.2)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<X, M, B, Y, MM1, S1, MM2, S2>
+    num_traits::MulAdd<Quantity<M, MM2, S2>, Quantity<B, MM1::Plus<MM2>, S1::Plus<S2>>>
+    for Quantity<X, MM1, S1>
+where
+    X: num_traits::MulAdd<M, B, Output = Y>,
+    MM1: Integer,
+    S1: Integer,
+    MM2: Integer,
+    S2: Integer,
+{
+    type Output = Quantity<Y, MM1::Plus<MM2>, S1::Plus<S2>>;
+    #[inline]
+    fn mul_add(
+        self,
+        m: Quantity<M, MM2, S2>,
+        b: Quantity<B, MM1::Plus<MM2>, S1::Plus<S2>>,
+    ) -> Quantity<Y, MM1::Plus<MM2>, S1::Plus<S2>> {
+        Quantity::new(self.2.mul_add(m.2, b.2))
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<X, M, B, MM, S> num_traits::MulAddAssign<Dimensionless<M>, Quantity<B, MM, S>>
+    for Quantity<X, MM, S>
+where
+    X: num_traits::MulAddAssign<M, B>,
+    MM: Integer,
+    S: Integer,
+{
+    #[inline(always)]
+    fn mul_add_assign(&mut self, m: Dimensionless<M>, b: Quantity<B, MM, S>) {
+        self.2.mul_add_assign(m.2, b.2);
     }
 }
 #[cfg(feature = "num-traits")]
