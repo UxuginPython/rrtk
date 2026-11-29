@@ -1819,3 +1819,10 @@ where
         *self = self.mul_add(m, b)
     }
 }
+#[cfg(feature = "num-traits")]
+impl num_traits::MulAddAssign<Self, DimensionlessInteger> for Quantity<i64, Zero, Zero> {
+    #[inline(always)]
+    fn mul_add_assign(&mut self, m: Self, b: DimensionlessInteger) {
+        self.2.mul_add_assign(m.2, b.0)
+    }
+}
