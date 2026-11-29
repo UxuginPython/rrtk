@@ -65,7 +65,8 @@ pub use dimension_aliases::*;
 ///Tools for safely transmuting between different types in the dimension system in certain
 ///circumstances.
 ///
-///Implementing traits in this module outside of RRTK is discouraged, but it is supported.
+///This module is probably the most nuanced part of RRTK, so be careful when implementing these
+///traits.
 pub mod transmute_safe {
     use super::*;
     ///Marker trait for types that can be used as unit marker types for [`CanRepresent`]'s `U` type
@@ -110,6 +111,12 @@ pub mod transmute_safe {
     ///This trait can be implemented multiple times for the same type, but it must not be
     ///implemented multiple times for any type also implementing [`OnlyRepresents`]. See the
     ///documentation there for more information.
+    ///
+    ///There is one other requirement for implementing this trait that's a bit more complicated.
+    ///Take types `A` and `B` and unit marker type `U`. Let `A` implement [`Transparent<Inner = B>`]
+    ///and `CanRepresent<U>`. `B`, since it is `<A as Transparent>::Inner`, must also implement
+    ///`CanRepresent<U>`. This requirement exists to ensure that the units of the value represented
+    ///by an instance of `A` can carry over to the new `B` value when the `A` is transmuted.
     pub trait CanRepresent<U: UnitMarker> {}
     impl<T, MM: Integer, S: Integer> CanRepresent<unit_markers::MillimeterSecond<MM, S>>
         for Quantity<T, MM, S>
@@ -163,6 +170,39 @@ pub mod transmute_safe {
     ///
     ///The intended use for this trait is when a type is `#[repr(transparent)]` to allow transmuting
     ///between the type and the inner type that its representation is identical to.
+    ///
+    ///When a type implementing `Transparent` is transmuted to its `Transparent::Inner`, the
+    ///conceptual value must not change. This is a bit nuanced, so here's an example. Let's define a
+    ///type:
+    ///```
+    ///#[repr(transparent)]
+    ///struct Halves(u8);
+    ///```
+    ///The conceptual value of `Halves` is equal to half the value of its field. It can represent
+    ///any integer 0..=127 and any of those integers + 1/2. One of its implementations might look
+    ///like this:
+    ///```
+    ///# struct Halves(u8);
+    ///impl From<Halves> for f32 {
+    ///    fn from(was: Halves) -> f32 {
+    ///        (was.0 as f32) / 2.0
+    ///    }
+    ///}
+    ///# assert_eq!(f32::from(Halves(5)), 2.5);
+    ///```
+    ///Now, one may look at the `Halves` type and think, "Oh, it's `#[repr(transparent)]`! I can
+    ///implement `Transparent<Inner = u8>`." This is incorrect because `Halves` does not represent
+    ///the same value as its hypothetical `type Inner = u8;`. If you implemented `Transparent` for
+    ///`Halves`, you would be doubling the value every time you transmuted to `u8`.
+    ///
+    ///
+    ///Even though `Halves` may be "transparent" in a *memory* way, it is *not* transparent in a
+    ///*value* way. The `Transparent` trait requires both.
+    ///
+    ///There is also a similar requirement that types implementing `Transparent` must be transparent
+    ///in a *unit* way, in addition to value and memory. In short, if a type `T` implements both
+    ///`Transparent` and [`CanRepresent<U>`], then `<T as Transparent>::Inner` must also implement
+    ///`CanRepresent<U>`. This is explained in more detail in the documentation for [`CanRepresent`].
     pub unsafe trait Transparent: Sized {
         ///The inner type of the `#[repr(transparent)]` of the implementor. It must not ever cause
         ///undefined behavior to transmute between this type and the implementor in either
@@ -194,6 +234,7 @@ pub mod transmute_safe {
     impl_all_transparent!(
         u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize, f32, f64
     );
+    #[inline]
     const unsafe fn force_transmute<Src: Copy, Dst: Copy>(src: Src) -> Dst {
         #[repr(C)]
         union Transmute<A: Copy, B: Copy> {
@@ -247,29 +288,35 @@ impl Time {
     ///Construct a `Time` from `i64` nanoseconds, which is how the time is stored internally.
     ///
     ///This function is **unit-unsafe**.
+    #[inline(always)]
     pub const fn from_nanoseconds(value: i64) -> Self {
         Self(value)
     }
     ///Construct a `Time` from `f32` seconds.
     ///
     ///This function is **unit-unsafe**.
+    #[inline]
     pub const fn from_seconds_f32(value: f32) -> Self {
         Self((value * 1_000_000_000.0) as i64)
     }
     ///Construct a `Time` from [`Quantity`] seconds stored using `f32`.
+    #[inline]
     pub fn from_seconds(value: Second<f32>) -> Self {
         Self::from_seconds_f32(value.into_inner())
     }
     ///Get the internal `i64` nanoseconds from the `Time`.
+    #[inline(always)]
     pub const fn as_nanoseconds(self) -> i64 {
         self.0
     }
     ///Get the value of the `Time` as `f32` seconds.
+    #[inline]
     pub const fn as_seconds_f32(self) -> f32 {
         (self.0 as f32) / 1_000_000_000.0
     }
     ///Get the value of the `Time` as [`Quantity`] seconds stored using `f32`.
     ///Effectively a wrapper for [`as_seconds`](Self::as_seconds).
+    #[inline]
     pub const fn as_seconds(self) -> Second<f32> {
         Second::new(self.as_seconds_f32())
     }
@@ -374,6 +421,67 @@ impl Div<Time> for f32 {
     type Output = Self;
     fn div(self, rhs: Time) -> Self {
         self / rhs.as_seconds_f32()
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::bounds::Bounded for Time {
+    #[inline(always)]
+    fn min_value() -> Self {
+        Self(i64::MIN)
+    }
+    #[inline(always)]
+    fn max_value() -> Self {
+        Self(i64::MAX)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::identities::Zero for Time {
+    #[inline(always)]
+    fn zero() -> Self {
+        Self::ZERO
+    }
+    #[inline(always)]
+    fn is_zero(&self) -> bool {
+        self.0 == 0
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::identities::ConstZero for Time {
+    const ZERO: Self = Self::ZERO;
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::ops::inv::Inv for Time {
+    type Output = InverseSecond<f32>;
+    #[inline]
+    fn inv(self) -> InverseSecond<f32> {
+        self.as_seconds().inv()
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::ops::checked::CheckedNeg for Time {
+    #[inline]
+    fn checked_neg(&self) -> Option<Self> {
+        self.0.checked_neg().map(|nanoseconds| Self(nanoseconds))
+    }
+}
+macro_rules! impl_checked_op {
+    ($trait_name: path, $type_to_impl_for: ty, $method_name: ident) => {
+        #[cfg(feature = "num-traits")]
+        impl $trait_name for $type_to_impl_for {
+            #[inline]
+            fn $method_name(&self, rhs: &Self) -> Option<Self> {
+                self.0.$method_name(rhs.0).map(|inner| Self(inner))
+            }
+        }
+    };
+}
+impl_checked_op!(num_traits::ops::checked::CheckedAdd, Time, checked_add);
+impl_checked_op!(num_traits::ops::checked::CheckedSub, Time, checked_sub);
+#[cfg(feature = "num-traits")]
+impl num_traits::cast::AsPrimitive<i64> for Time {
+    #[inline(always)]
+    fn as_(self) -> i64 {
+        self.0
     }
 }
 ///A dimensionless value stored as an integer. Used almost exclusively for when a time, stored
@@ -484,6 +592,88 @@ impl Mul<Time> for DimensionlessInteger {
         Time(self.0 * rhs.0)
     }
 }
+#[cfg(feature = "num-rational")]
+impl From<DimensionlessInteger> for num_rational::Rational64 {
+    #[inline(always)]
+    fn from(was: DimensionlessInteger) -> Self {
+        Self::from_integer(was.0)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::bounds::Bounded for DimensionlessInteger {
+    #[inline(always)]
+    fn min_value() -> Self {
+        Self(i64::MIN)
+    }
+    #[inline(always)]
+    fn max_value() -> Self {
+        Self(i64::MAX)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::identities::Zero for DimensionlessInteger {
+    #[inline(always)]
+    fn zero() -> Self {
+        Self(0)
+    }
+    #[inline(always)]
+    fn is_zero(&self) -> bool {
+        self.is_zero()
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::identities::ConstZero for DimensionlessInteger {
+    const ZERO: Self = Self(0);
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::identities::One for DimensionlessInteger {
+    #[inline(always)]
+    fn one() -> Self {
+        Self(1)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::identities::ConstOne for DimensionlessInteger {
+    const ONE: Self = Self(1);
+}
+///This operation panics if the `DimensionlessInteger` is equal to 0.
+#[cfg(feature = "num-traits")]
+impl num_traits::ops::inv::Inv for DimensionlessInteger {
+    type Output = DimensionlessFraction;
+    #[inline]
+    fn inv(self) -> DimensionlessFraction {
+        DimensionlessFraction::from(self).reciprocal()
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::ops::checked::CheckedNeg for DimensionlessInteger {
+    #[inline]
+    fn checked_neg(&self) -> Option<Self> {
+        self.0.checked_neg().map(|inner| Self(inner))
+    }
+}
+impl_checked_op!(
+    num_traits::ops::checked::CheckedAdd,
+    DimensionlessInteger,
+    checked_add
+);
+impl_checked_op!(
+    num_traits::ops::checked::CheckedSub,
+    DimensionlessInteger,
+    checked_sub
+);
+impl_checked_op!(
+    num_traits::ops::checked::CheckedMul,
+    DimensionlessInteger,
+    checked_mul
+);
+#[cfg(feature = "num-traits")]
+impl num_traits::cast::AsPrimitive<i64> for DimensionlessInteger {
+    #[inline(always)]
+    fn as_(self) -> i64 {
+        self.0
+    }
+}
 ///An exact rational number type for dimensionless values.
 ///
 ///There is a memory safety guarantee that the denominator is nonzero. This means that undefined
@@ -543,7 +733,7 @@ impl DimensionlessFraction {
     ///
     ///Unlike most constructors of dimensioned types, this function **is unit-safe** as long as
     ///*memory* safety preconditions are upheld.
-    #[inline(always)]
+    #[inline]
     pub const unsafe fn new_unchecked<N, D>(num: N, denom: D) -> Self
     where
         N: transmute_safe::Transparent<Inner = i64> + transmute_safe::OnlyRepresents + Copy,
@@ -577,6 +767,18 @@ impl DimensionlessFraction {
     pub const unsafe fn from_raw_unchecked(num: i64, denom: i64) -> Self {
         Self(num, unsafe { NonZero::new_unchecked(denom) })
     }
+    ///Constructor from raw `i64` values for numerator and denominator that returns `None` if the
+    ///provided denominator is zero.
+    ///
+    ///This function is **unit-unsafe**.
+    #[inline]
+    pub const fn try_from_raw(num: i64, denom: i64) -> Option<Self> {
+        if denom == 0 {
+            None
+        } else {
+            Some(unsafe { Self::from_raw_unchecked(num, denom) })
+        }
+    }
     ///Constructor from an `i64` numerator and a `NonZero<i64>` denominator.
     ///
     ///The numerator and denominator are internally stored by `DimensionlessFraction` as these
@@ -599,6 +801,16 @@ impl DimensionlessFraction {
     #[inline(always)]
     pub const unsafe fn reciprocal_unchecked(&self) -> Self {
         unsafe { Self::from_raw_unchecked(self.1.get(), self.0) }
+    }
+    ///Reciprocal function (1/x) that returns `None` if the new denominator would be zero and `Some`
+    ///with the reciprocal value otherwise.
+    #[inline(always)]
+    pub const fn try_reciprocal(&self) -> Option<Self> {
+        if self.0 == 0 {
+            None
+        } else {
+            Some(unsafe { self.reciprocal_unchecked() })
+        }
     }
     ///Converts the fraction into a tuple `(numerator, denominator)`.
     ///
@@ -695,6 +907,28 @@ impl DimensionlessFraction {
     #[inline]
     pub const fn raw_eq(&self, rhs: &Self) -> bool {
         self.0 == rhs.0 && self.1.get() == rhs.1.get()
+    }
+    ///`fraction.neg_extreme()` is exactly like `-fraction` except that it has some extra logic to
+    ///avoid overflows.
+    ///
+    ///`DimensionlessFraction` internally stores its numerator and denominator as `i64`, and there
+    ///is one value of `i64`, [`i64::MIN`], that it is not possible to negate without an overflow.
+    ///Because of the way `DimensionlessFraction` is designed, it is possible to negate every
+    ///`DimensionlessFraction`, including ones with `i64::MIN` numerator or denominator, but it does
+    ///require a small amount of overhead for detecting and resolving these edge cases. This is not
+    ///done in the `Neg` and `CheckedNeg` (num-traits-only) implementations because it is such a
+    ///rare case.
+    pub fn neg_extreme(&self) -> Self {
+        const NONZERO_I64_MIN: NonZero<i64> =
+            NonZero::new(i64::MIN).expect("i64::MIN is negative, not zero");
+        const NONZERO_ONE: NonZero<i64> = NonZero::new(1).expect("1 is not 0");
+        match self {
+            // i64::MIN / i64::MIN = 1, just like with any other number, so we can just hardcode -1
+            // for that case.
+            Self(i64::MIN, NONZERO_I64_MIN) => Self(-1, NONZERO_ONE),
+            Self(i64::MIN, denom) => Self(i64::MIN, -denom),
+            Self(num, denom) => Self(-num, *denom),
+        }
     }
 }
 ///The default `DimensionlessFraction` is 0, specifically 0/1, to match the other Rust numeric
@@ -924,6 +1158,125 @@ impl From<DimensionlessFraction> for Dimensionless<f64> {
         was.as_quantity_f64()
     }
 }
+///This implementation uses [`num_rational::Ratio::new_raw`] internally; it does not reduce the
+///fraction. Call [`num_rational::Ratio::reduced`] to reduce the new `Ratio` if desired.
+#[cfg(feature = "num-rational")]
+impl From<DimensionlessFraction> for num_rational::Rational64 {
+    #[inline]
+    fn from(was: DimensionlessFraction) -> Self {
+        let components = was.into_true_components();
+        Self::new_raw(components.0, components.1.get())
+    }
+}
+///This operation is **unit-unsafe**. It requires the `Ratio` to be dimensionless for
+///unit-correctness. The `Err` variant is returned if the `Ratio` has a denominator of 0.
+#[cfg(feature = "num-rational")]
+impl TryFrom<num_rational::Rational64> for DimensionlessFraction {
+    type Error = error::ZeroDivision;
+    #[inline]
+    fn try_from(was: num_rational::Rational64) -> Result<Self, error::ZeroDivision> {
+        let denom = *was.denom();
+        if denom == 0 {
+            Err(error::ZeroDivision)
+        } else {
+            let numer = *was.numer();
+            //SAFETY: We just verified that the denominator is nonzero, which is the only
+            //precondition for from_raw_unchecked.
+            Ok(unsafe { Self::from_raw_unchecked(numer, denom) })
+        }
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::bounds::Bounded for DimensionlessFraction {
+    #[inline(always)]
+    fn min_value() -> Self {
+        const { Self(i64::MIN, NonZero::new(1).expect("hardcoded 1 is not 0")) }
+    }
+    ///Because `i64::MIN` has a greater magnitude than `i64::MAX` (specifically,
+    ///|`i64::MIN`|=`i64::MAX`+1), this value is defined as `i64::MIN`/-1 rather than `i64::MAX`/1.
+    ///Note that this makes the value quite unwieldy.
+    #[inline(always)]
+    fn max_value() -> Self {
+        const { Self(i64::MIN, NonZero::new(-1).expect("hardcoded -1 is not 0")) }
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::identities::Zero for DimensionlessFraction {
+    #[inline(always)]
+    fn zero() -> Self {
+        const { Self::from_raw(0, 1) }
+    }
+    #[inline(always)]
+    fn is_zero(&self) -> bool {
+        *self == const { Self::from_raw(0, 1) }
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::identities::ConstZero for DimensionlessFraction {
+    const ZERO: Self = Self::from_raw(0, 1);
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::identities::One for DimensionlessFraction {
+    #[inline(always)]
+    fn one() -> Self {
+        const { Self::from_raw(1, 1) }
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::identities::ConstOne for DimensionlessFraction {
+    const ONE: Self = Self::from_raw(1, 1);
+}
+///This operation panics if the `DimensionlessFraction` is equal to 0.
+#[cfg(feature = "num-traits")]
+impl num_traits::ops::inv::Inv for DimensionlessFraction {
+    type Output = Self;
+    #[inline(always)]
+    fn inv(self) -> Self {
+        self.reciprocal()
+    }
+}
+///Also see [`Self::neg_extreme`].
+#[cfg(feature = "num-traits")]
+impl num_traits::ops::checked::CheckedNeg for DimensionlessFraction {
+    #[inline]
+    fn checked_neg(&self) -> Option<Self> {
+        self.0.checked_neg().map(|value| Self(value, self.1))
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::ops::checked::CheckedMul for DimensionlessFraction {
+    #[inline]
+    fn checked_mul(&self, rhs: &Self) -> Option<Self> {
+        Some(Self(self.0.checked_mul(rhs.0)?, self.1.checked_mul(rhs.1)?))
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::ops::checked::CheckedDiv for DimensionlessFraction {
+    #[inline]
+    fn checked_div(&self, rhs: &Self) -> Option<Self> {
+        use num_traits::CheckedMul;
+        self.checked_mul(&rhs.try_reciprocal()?)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::ops::checked::CheckedAdd for DimensionlessFraction {
+    #[inline]
+    fn checked_add(&self, rhs: &Self) -> Option<Self> {
+        let new_denom = self.1.checked_mul(rhs.1)?;
+        let self_num_with_new_denom = self.0.checked_mul(rhs.1.get())?;
+        let rhs_num_with_new_denom = rhs.0.checked_mul(self.1.get())?;
+        let new_num = self_num_with_new_denom.checked_add(rhs_num_with_new_denom)?;
+        Some(Self::from_true_raw(new_num, new_denom))
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::ops::checked::CheckedSub for DimensionlessFraction {
+    #[inline]
+    fn checked_sub(&self, rhs: &Self) -> Option<Self> {
+        use num_traits::CheckedAdd;
+        self.checked_add(&rhs.neg_extreme())
+    }
+}
 ///Gets the resulting type from multiplying values of two types. (Alias for
 ///`<$a as Mul<$b>>::Output`.)
 ///
@@ -1027,6 +1380,7 @@ impl_quantity_abs!(i32);
 impl_quantity_abs!(i64);
 impl_quantity_abs!(i128);
 impl_quantity_abs!(isize);
+///This implementation is **unit-unsafe** and **deprecated** since RRTK 0.7.2.
 impl<T, MM: Integer, S: Integer> From<T> for Quantity<T, MM, S> {
     fn from(was: T) -> Self {
         Self(PhantomData, PhantomData, was)
@@ -1191,6 +1545,138 @@ impl<T: stulta::AbsoluteValue, MM: Integer, S: Integer> stulta::AbsoluteValue
         Self::new(self.2.rrtk_abs())
     }
 }
+#[cfg(feature = "num-traits")]
+impl<T: num_traits::bounds::LowerBounded, MM: Integer, S: Integer> num_traits::bounds::LowerBounded
+    for Quantity<T, MM, S>
+{
+    #[inline]
+    fn min_value() -> Self {
+        Self::new(T::min_value())
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<T: num_traits::bounds::UpperBounded, MM: Integer, S: Integer> num_traits::bounds::UpperBounded
+    for Quantity<T, MM, S>
+{
+    #[inline]
+    fn max_value() -> Self {
+        Self::new(T::max_value())
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<T: num_traits::identities::Zero, MM: Integer, S: Integer> num_traits::identities::Zero
+    for Quantity<T, MM, S>
+{
+    #[inline]
+    fn zero() -> Self {
+        Self::new(T::zero())
+    }
+    fn is_zero(&self) -> bool {
+        self.2.is_zero()
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<T: num_traits::identities::ConstZero, MM: Integer, S: Integer>
+    num_traits::identities::ConstZero for Quantity<T, MM, S>
+{
+    const ZERO: Self = Self::new(T::ZERO);
+}
+///`One` and `ConstOne` can only be implemented for dimensionless `Quantity` because the value is
+///required to be a multiplicative identity that remains within the same type.
+#[cfg(feature = "num-traits")]
+impl<T: num_traits::identities::One> num_traits::identities::One for Quantity<T, Zero, Zero> {
+    #[inline]
+    fn one() -> Self {
+        Self::new(T::one())
+    }
+}
+///`One` and `ConstOne` can only be implemented for dimensionless `Quantity` because the value is
+///required to be a multiplicative identity that remains within the same type.
+#[cfg(feature = "num-traits")]
+impl<T: num_traits::identities::ConstOne> num_traits::identities::ConstOne
+    for Quantity<T, Zero, Zero>
+{
+    const ONE: Self = Self::new(T::ONE);
+}
+#[cfg(feature = "num-traits")]
+impl<T, MM, S> num_traits::ops::inv::Inv for Quantity<T, MM, S>
+where
+    T: num_traits::ops::inv::Inv<Output = T>,
+    MM: Integer,
+    S: Integer,
+{
+    type Output = Quantity<T, MM::Negative, S::Negative>;
+    #[inline]
+    fn inv(self) -> Quantity<T, MM::Negative, S::Negative> {
+        Quantity::new(self.2.inv())
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<T, MM, S> num_traits::ops::checked::CheckedAdd for Quantity<T, MM, S>
+where
+    T: num_traits::ops::checked::CheckedAdd,
+    MM: Integer,
+    S: Integer,
+{
+    #[inline]
+    fn checked_add(&self, rhs: &Self) -> Option<Self> {
+        self.2.checked_add(&rhs.2).map(|inner| Self::new(inner))
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<T, MM, S> num_traits::ops::checked::CheckedSub for Quantity<T, MM, S>
+where
+    T: num_traits::ops::checked::CheckedSub,
+    MM: Integer,
+    S: Integer,
+{
+    #[inline]
+    fn checked_sub(&self, rhs: &Self) -> Option<Self> {
+        self.2.checked_sub(&rhs.2).map(|inner| Self::new(inner))
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<T, MM, S> num_traits::ops::checked::CheckedNeg for Quantity<T, MM, S>
+where
+    T: num_traits::ops::checked::CheckedNeg,
+    MM: Integer,
+    S: Integer,
+{
+    #[inline]
+    fn checked_neg(&self) -> Option<Self> {
+        self.2.checked_neg().map(|inner| Self::new(inner))
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<T: num_traits::ops::checked::CheckedMul> num_traits::ops::checked::CheckedMul
+    for Quantity<T, Zero, Zero>
+{
+    #[inline]
+    fn checked_mul(&self, rhs: &Self) -> Option<Self> {
+        self.2.checked_mul(&rhs.2).map(|inner| Self::new(inner))
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<T: num_traits::ops::checked::CheckedDiv> num_traits::ops::checked::CheckedDiv
+    for Quantity<T, Zero, Zero>
+{
+    #[inline]
+    fn checked_div(&self, rhs: &Self) -> Option<Self> {
+        self.2.checked_div(&rhs.2).map(|inner| Self::new(inner))
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<T, MM, S> num_traits::cast::AsPrimitive<T> for Quantity<T, MM, S>
+where
+    T: Copy + 'static,
+    MM: Integer + 'static,
+    S: Integer + 'static,
+{
+    #[inline(always)]
+    fn as_(self) -> T {
+        self.2
+    }
+}
 //FIXME? It is a little weird that this just makes stuff a float when everything could in theory
 //stay integer. It's just a lot easier to do one-off types for dimensionless and time quantities
 //than it is to maintain a whole other side of the dimensional analysis system for exact values.
@@ -1200,5 +1686,143 @@ impl Div<Time> for DimensionlessFraction {
     type Output = InverseSecond<f32>;
     fn div(self, rhs: Time) -> InverseSecond<f32> {
         self.as_quantity_f32() / rhs
+    }
+}
+impl From<DimensionlessInteger> for Dimensionless<i64> {
+    #[inline(always)]
+    fn from(was: DimensionlessInteger) -> Self {
+        Self::new(was.0)
+    }
+}
+impl From<Dimensionless<i64>> for DimensionlessInteger {
+    #[inline(always)]
+    fn from(was: Dimensionless<i64>) -> DimensionlessInteger {
+        Self(was.2)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<X, M, B, Y, MM1, S1, MM2, S2>
+    num_traits::MulAdd<Quantity<M, MM2, S2>, Quantity<B, MM1::Plus<MM2>, S1::Plus<S2>>>
+    for Quantity<X, MM1, S1>
+where
+    X: num_traits::MulAdd<M, B, Output = Y>,
+    MM1: Integer,
+    S1: Integer,
+    MM2: Integer,
+    S2: Integer,
+{
+    type Output = Quantity<Y, MM1::Plus<MM2>, S1::Plus<S2>>;
+    #[inline]
+    fn mul_add(
+        self,
+        m: Quantity<M, MM2, S2>,
+        b: Quantity<B, MM1::Plus<MM2>, S1::Plus<S2>>,
+    ) -> Quantity<Y, MM1::Plus<MM2>, S1::Plus<S2>> {
+        Quantity::new(self.2.mul_add(m.2, b.2))
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<X, M, B, MM, S> num_traits::MulAddAssign<Dimensionless<M>, Quantity<B, MM, S>>
+    for Quantity<X, MM, S>
+where
+    X: num_traits::MulAddAssign<M, B>,
+    MM: Integer,
+    S: Integer,
+{
+    #[inline(always)]
+    fn mul_add_assign(&mut self, m: Dimensionless<M>, b: Quantity<B, MM, S>) {
+        self.2.mul_add_assign(m.2, b.2);
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<MM: Integer, S: Integer> num_traits::MulAdd<DimensionlessInteger, Self>
+    for Quantity<i64, MM, S>
+{
+    type Output = Self;
+    #[inline]
+    fn mul_add(self, m: DimensionlessInteger, b: Self) -> Self {
+        Self::new(self.2 * m.0 + b.2)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<MM: Integer, S: Integer> num_traits::MulAddAssign<DimensionlessInteger, Self>
+    for Quantity<i64, MM, S>
+{
+    #[inline(always)]
+    fn mul_add_assign(&mut self, m: DimensionlessInteger, b: Self) {
+        self.2.mul_add_assign(m.0, b.2);
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::MulAdd<DimensionlessInteger, DimensionlessInteger> for Quantity<i64, Zero, Zero> {
+    type Output = Self;
+    #[inline]
+    fn mul_add(self, m: DimensionlessInteger, b: DimensionlessInteger) -> Self {
+        Self::new(self.2 * m.0 + b.0)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::MulAddAssign<DimensionlessInteger, DimensionlessInteger>
+    for Quantity<i64, Zero, Zero>
+{
+    #[inline(always)]
+    fn mul_add_assign(&mut self, m: DimensionlessInteger, b: DimensionlessInteger) {
+        self.2.mul_add_assign(m.0, b.0)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<MM, S> num_traits::MulAdd<Quantity<i64, MM::Negative, S::Negative>, DimensionlessInteger>
+    for Quantity<i64, MM, S>
+where
+    //These bounds should hold for every Integer, but the compiler doesn't know that.
+    MM: Integer<Plus<<MM as Integer>::Negative> = Zero>,
+    S: Integer<Plus<<S as Integer>::Negative> = Zero>,
+{
+    type Output = Quantity<i64, Zero, Zero>;
+    #[inline]
+    fn mul_add(
+        self,
+        m: Quantity<i64, MM::Negative, S::Negative>,
+        b: DimensionlessInteger,
+    ) -> Quantity<i64, Zero, Zero> {
+        self * m + Dimensionless::<i64>::from(b)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<M, B> num_traits::MulAdd<M, B> for DimensionlessInteger
+where
+    M: transmute_safe::Transparent<Inner = i64>
+        + transmute_safe::OnlyRepresents<
+            Unit = transmute_safe::unit_markers::MillimeterSecond<Zero, Zero>,
+        > + Copy,
+    B: transmute_safe::Transparent<Inner = i64>
+        + transmute_safe::OnlyRepresents<
+            Unit = transmute_safe::unit_markers::MillimeterSecond<Zero, Zero>,
+        > + Copy,
+{
+    type Output = Self;
+    #[inline]
+    fn mul_add(self, m: M, b: B) -> Self {
+        let m: DimensionlessInteger = transmute_safe::transmute_unit_safe(m);
+        let b: DimensionlessInteger = transmute_safe::transmute_unit_safe(b);
+        Self(self.0 * m.0 + b.0)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl<M, B> num_traits::MulAddAssign<M, B> for DimensionlessInteger
+where
+    Self: num_traits::MulAdd<M, B, Output = Self>,
+{
+    #[inline(always)]
+    fn mul_add_assign(&mut self, m: M, b: B) {
+        use num_traits::MulAdd;
+        *self = self.mul_add(m, b)
+    }
+}
+#[cfg(feature = "num-traits")]
+impl num_traits::MulAddAssign<Self, DimensionlessInteger> for Quantity<i64, Zero, Zero> {
+    #[inline(always)]
+    fn mul_add_assign(&mut self, m: Self, b: DimensionlessInteger) {
+        self.2.mul_add_assign(m.2, b.0)
     }
 }

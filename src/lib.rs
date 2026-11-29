@@ -13,10 +13,17 @@
 //!- `libm` - Use [`libm`](https://crates.io/crates/libm) for float exponentiation when `std` is not available.
 //!- `micromath` - Use [`micromath`](https://crates.io/crates/micromath) for float exponentiation
 //!  when `std` and `libm` are unavailable.
+//!- `num-rational` - Enable support for [`num-rational`](https://crates.io/crates/num-rational).
+//!  This enables a few conversions between `num_rational::Rational64` and RRTK's
+//!  `DimensionlessFraction` and `DimensionlessInteger` types.
+//!- `num-traits` - Enable support for [`num-traits`](https://crates.io/crates/num-traits). When
+//!  this feature is enabled, several of the traits are implemented for various types in the
+//!  [dimensional analysis system](dimensions).
 //!- `internal_enhanced_float` - Do not enable this yourself.
 //!
 //!RRTK prefers **`std`** over **`libm`** and `libm` over **`micromath`** when multiple are
-//!available.
+//!available. If `std` or `libm` is enabled along with `num-traits`, the corresponding features of
+//!`num-traits` will also be enabled (e.g. `rrtk/std` + `rrtk/num-traits` -> `num-traits/std`).
 #![warn(missing_docs)]
 #![cfg_attr(not(feature = "std"), no_std)]
 #[cfg(all(
@@ -73,9 +80,12 @@ pub mod prelude {
 ///Error types used for a few things in RRTK.
 pub mod error {
     use super::*;
-    ///The error type used when a [`TryFrom`] fails.
+    ///A general error type for when a [`TryFrom`] fails.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub struct CannotConvert;
+    ///The error type for when an operation fails because of a division-by-zero error.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct ZeroDivision;
     ///A type for when multiple things may error independently and both errors must be able to be
     ///returned. This only keeps track of when at least one has errored, i.e., it does not have an
     ///`Ok` variant.
@@ -185,7 +195,7 @@ impl PIDKValues {
     ///Calculate the control variable using the coefficients given error, its integral, and its
     ///derivative.
     ///
-    ///There is also a [version](Self::evaluate_fma) of this method that uses Fused Multiply-Add.
+    ///There is also a [version](Self::evaluate_fma) of this method that uses fused multiply-add.
     #[inline]
     pub const fn evaluate(&self, error: f32, error_integral: f32, error_derivative: f32) -> f32 {
         self.kp * error + self.ki * error_integral + self.kd * error_derivative
@@ -193,16 +203,17 @@ impl PIDKValues {
     ///Calculate the control variable using the coefficients given error, its integral, and its
     ///derivative.
     ///
-    ///This method is identical to [`PIDKValues::evaluate`] except that it uses Fused Multiply-Add.
+    ///This method is identical to [`PIDKValues::evaluate`] except that it uses fused multiply-add,
+    ///or FMA.
     ///This marginally increases precision, and it may improve or reduce performance depending on
     ///your CPU's instruction set. See the documentation of [`f32::mul_add`] for more information.
-    ///|With this floating point library...|this function...                                                                                                                               |
-    ///|-----------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
-    ///|no enhanced floating point         |...is not available. Rust does not currently have no-std FMA.                                                                                  |
-    ///|micromath                          |...is not available. micromath's `mul_add` just performs unfused multiply-add, so this function would be no different from standard `evaluate`.|
-    ///|libm                               |...is available but not recommended. libm does perform actual FMA, but it's relatively slow because the float math is not hardware-accelerated.|
-    ///|std                                |...is available. It depends on your hardware whether this will be faster or slower than `evaluate`.                                            |
-    #[cfg(any(feature = "std", feature = "libm"))]
+    ///
+    ///This function is only available with `std` enabled. Although `libm` now does provide FMA,
+    ///RRTK supports versions of `libm` from before this was added. Additionally, the `libm`
+    ///implementation is very slow compared to a dedicated CPU instruction for FMA. `micromath` does
+    ///not provide a true FMA, just an alias to unfused multiply-add.
+    //#[cfg(any(feature = "std", feature = "libm"))]
+    #[cfg(feature = "std")] //TODO: see enhanced_float
     #[inline]
     pub fn evaluate_fma(&self, error: f32, error_integral: f32, error_derivative: f32) -> f32 {
         fmaf(

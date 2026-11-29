@@ -359,3 +359,34 @@ Start cleaning up a [really big mess](http://rrtk.org/notice/).
 - Formally allow `DimensionlessFraction` to have dimensioned numerator and denominator as long as the value of the fraction itself is dimensionless.
   - Deprecate `DimensionlessFraction::into_components`, which can too easily cause unit-incorrectness with these changes. `into_true_components`, which returns raw number types, should be used instead.
 - Make zero division in `DimensionlessFraction` an invalid bit pattern by using `NonZero` in the denominator's internal representation to allow for the null pointer optimization.
+## 0.7.2-alpha.0
+Add some support for num-rational:
+- Implement `From<num_rational::Rational64>` for `DimensionlessFraction`.
+- Implement `TryFrom<DimensionlessFraction>` for `num_rational::Rational64`.
+  - Create `error::ZeroDivision`, a specific error type for division-by-zero errors.
+- Implement `From<DimensionlessInteger>` for `num_rational::Rational64`.
+- Implement `stulta::NotDatum` for `num_rational::Ratio` and `num_rational::ParseRatioError`.
+## 0.7.2-alpha.1
+- Add some support for num-traits:
+  - Implement `LowerBounded` and `UpperBounded` for `Quantity`.
+  - Implement `Bounded` for `Time`, `DimensionlessInteger`, and `DimensionlessFraction`.
+  - Implement `Zero`, `ConstZero`, `One`, and `ConstOne` for `Quantity`, `DimensionlessInteger`, and `DimensionlessFraction`.
+  - Implement `Zero` and `ConstZero` for `Time`.
+  - Implement `Inv` for `DimensionlessFraction`, `Quantity`, `DimensionlessInteger`, and `Time`.
+- Add `PIDKValues::evaluate_fma`, which is identical to `PIDKValues::evaluate` except that it uses Fused Multiply-Add.
+## 0.7.2-beta.0
+- Implement num-traits's checked operations for `Time`, `DimensionlessInteger`, and `Quantity`.
+- Add `DimensionlessFraction::neg_extreme`, which is identical to the negation operator except that it can handle very extreme values better.
+- Implement `num_traits::MulAdd` and `num_traits::MulAddAssign` for `Quantity`. This allows Fused Multiply-Add in some cases.
+- Implement `num_traits::AsPrimitive` for `Time`, `DimensionlessInteger`, and `Quantity`.
+- Restore compatibility with libm 0.1.0 by disabling `PIDKValues::evaluate_fma` without std.
+- Expand the range of supported versions of `num-rational` and `num-traits`.
+- Improve inlining of some functions.
+## 0.7.2-beta.1
+- Correct some incorrect type aliases in `rrtk::dimensions::dimension_aliases`.
+- Minor improvements to testing and documentation.
+## 0.7.2
+- Add `DimensionlessFraction::try_reciprocal` and `DimensionlessFraction::try_from_raw`.
+- Implement `CheckedAdd`, `CheckedAdd`, `CheckedAdd`, and `CheckedAdd`, for `DimensionlessFraction`.
+- Implement `MulAdd` and `MulAddAssign` for `DimensionlessInteger`, including between `DimensionlessInteger` and `Quantity` where possible.
+- Improve testing and documentation.

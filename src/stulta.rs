@@ -106,6 +106,7 @@ impl NotDatum for LinearCommand {}
 impl NotDatum for AngularCommand {}
 impl NotDatum for PositionDerivative {}
 impl NotDatum for error::CannotConvert {}
+impl NotDatum for error::ZeroDivision {}
 impl NotDatum for Time {}
 impl NotDatum for DimensionlessInteger {}
 impl NotDatum for compile_time_integer::Zero {}
@@ -120,3 +121,7 @@ where
 impl NotDatum for MotionProfilePiece {}
 impl NotDatum for PIDKValues {}
 impl NotDatum for PositionDerivativeDependentPIDKValues {}
+#[cfg(feature = "num-rational")]
+impl<T> NotDatum for num_rational::Ratio<T> {}
+#[cfg(feature = "num-rational")]
+impl NotDatum for num_rational::ParseRatioError {}
