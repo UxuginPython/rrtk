@@ -388,5 +388,5 @@ Add some support for num-rational:
 ## 0.7.2
 - Add `DimensionlessFraction::try_reciprocal` and `DimensionlessFraction::try_from_raw`.
 - Implement `CheckedAdd`, `CheckedAdd`, `CheckedAdd`, and `CheckedAdd`, for `DimensionlessFraction`.
-- Implement `MulAdd` and `MulAddAssign` for `DimensionlessInteger`.
-- Significantly improve testing.
+- Implement `MulAdd` and `MulAddAssign` for `DimensionlessInteger`, including between `DimensionlessInteger` and `Quantity` where possible.
+- Improve testing and documentation.
