@@ -57,7 +57,6 @@ mod enhanced_float;
 pub use dimensions::*;
 mod motion_profile;
 mod state;
-pub mod streams;
 pub mod stulta;
 pub use command::*;
 pub use datum::*;
