@@ -24,7 +24,7 @@
 //!RRTK prefers **`std`** over **`libm`** and `libm` over **`micromath`** when multiple are
 //!available. If `std` or `libm` is enabled along with `num-traits`, the corresponding features of
 //!`num-traits` will also be enabled (e.g. `rrtk/std` + `rrtk/num-traits` -> `num-traits/std`).
-#![warn(missing_docs)]
+//#![warn(missing_docs)]
 #![cfg_attr(not(feature = "std"), no_std)]
 #[cfg(all(
     feature = "internal_enhanced_float",
@@ -56,6 +56,7 @@ pub mod dimensions;
 mod enhanced_float;
 pub use dimensions::*;
 mod motion_profile;
+pub mod pulchritas;
 mod state;
 pub mod streams;
 pub mod stulta;
