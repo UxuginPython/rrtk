@@ -9,6 +9,7 @@ pub trait Give<T> {
 pub struct UpdateSignal;
 pub trait Wrapper {
     type Inner;
+    fn new(inner: Self::Inner) -> Self;
     fn into_inner(self) -> Self::Inner;
 }
 pub mod wrappers {
@@ -16,6 +17,10 @@ pub mod wrappers {
     pub struct Normal<T>(pub T);
     impl<T> super::Wrapper for Normal<T> {
         type Inner = T;
+        #[inline(always)]
+        fn new(inner: T) -> Self {
+            Self(inner)
+        }
         #[inline(always)]
         fn into_inner(self) -> T {
             self.0
@@ -25,6 +30,10 @@ pub mod wrappers {
     pub struct Undirected<T>(pub T);
     impl<T> super::Wrapper for Undirected<T> {
         type Inner = T;
+        #[inline(always)]
+        fn new(inner: T) -> Self {
+            Self(inner)
+        }
         #[inline(always)]
         fn into_inner(self) -> T {
             self.0
