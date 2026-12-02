@@ -20,7 +20,24 @@ pub mod upstream_modifier {
     pub struct RemoveUndirectedWrapper<S> {
         upstream: S,
     }
-    //TODO: implement everything
+    impl<T, S: Get<T>> Get<T> for RemoveUndirectedWrapper<S> {
+        #[inline(always)]
+        fn get(&self) -> T {
+            self.upstream.get()
+        }
+    }
+    impl<T, S: Give<wrappers::Normal<T>>> Give<wrappers::Normal<T>> for RemoveUndirectedWrapper<S> {
+        #[inline(always)]
+        fn give(&mut self, normal_wrapped_input: wrappers::Normal<T>) {
+            self.upstream.give(normal_wrapped_input);
+        }
+    }
+    impl<T, S: Give<T>> Give<wrappers::Undirected<T>> for RemoveUndirectedWrapper<S> {
+        #[inline(always)]
+        fn give(&mut self, undirected_wrapped_input: wrappers::Undirected<T>) {
+            self.upstream.give(undirected_wrapped_input.0)
+        }
+    }
 }
 pub mod downstream_modifiers {
     use super::*;
@@ -30,18 +47,21 @@ pub mod downstream_modifiers {
         sum: T,
     }
     impl<T: core::ops::AddAssign, S: Get<T>> Update for RectangularSum<T, S> {
+        #[inline]
         fn update(&mut self) {
             self.sum += self.upstream.get();
         }
     }
     impl<T: Copy, S> Get<T> for RectangularSum<T, S> {
+        #[inline(always)]
         fn get(&self) -> T {
             self.sum
         }
     }
     impl<T, U, S: Give<wrappers::Normal<U>>> Give<wrappers::Normal<U>> for RectangularSum<T, S> {
-        fn give(&mut self, input: wrappers::Normal<U>) {
-            self.upstream.give(input);
+        #[inline(always)]
+        fn give(&mut self, normal_wrapped_input: wrappers::Normal<U>) {
+            self.upstream.give(normal_wrapped_input);
         }
     }
 }
