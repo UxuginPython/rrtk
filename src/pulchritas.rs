@@ -174,6 +174,35 @@ pub mod upstream {
                 self.upstream.give(real_input.clone());
             }
         }
+        pub enum Differentiated<T, Q> {
+            Differentiated(T),
+            Other(Q),
+        }
+        pub struct Differentiate<T, S> {
+            upstream: S,
+            phantom: crate::PhantomData<T>,
+        }
+        impl<T, U, S: Get<U>> Get<U> for Differentiate<T, S> {
+            #[inline(always)]
+            fn get(&self) -> U {
+                self.upstream.get()
+            }
+        }
+        impl<T: Clone + 'static, Q: core::any::Any, S: Give<Differentiated<T, Q>>> Give<Q>
+            for Differentiate<T, S>
+        {
+            #[inline]
+            fn give(&mut self, any_input: Q) {
+                let ref_any_input = &any_input as &dyn core::any::Any;
+                let maybe_concrete_input = ref_any_input.downcast_ref::<T>();
+                let differentiated = match maybe_concrete_input {
+                    //FIXME: See if you can get rid of this clone call.
+                    Some(concrete_input) => Differentiated::Differentiated(concrete_input.clone()),
+                    None => Differentiated::Other(any_input),
+                };
+                self.upstream.give(differentiated);
+            }
+        }
     }
 }
 pub mod downstream {
