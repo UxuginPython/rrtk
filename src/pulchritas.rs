@@ -65,6 +65,21 @@ pub mod upstream_modifier {
             )));
         }
     }
+    pub struct AddNormalWrapper<S> {
+        upstream: S,
+    }
+    impl<T, S: Get<T>> Get<T> for AddNormalWrapper<S> {
+        #[inline(always)]
+        fn get(&self) -> T {
+            self.upstream.get()
+        }
+    }
+    impl<T, S: Give<wrappers::Normal<T>>> Give<T> for AddNormalWrapper<S> {
+        #[inline(always)]
+        fn give(&mut self, input: T) {
+            self.upstream.give(wrappers::Normal(input));
+        }
+    }
 }
 pub mod downstream_modifiers {
     use super::*;
