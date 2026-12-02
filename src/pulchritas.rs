@@ -38,6 +38,33 @@ pub mod upstream_modifier {
             self.upstream.give(undirected_wrapped_input.0)
         }
     }
+    pub struct AddNormalWrapperUnderUndirectedWrapper<S> {
+        upstream: S,
+    }
+    impl<T, S: Get<T>> Get<T> for AddNormalWrapperUnderUndirectedWrapper<S> {
+        #[inline(always)]
+        fn get(&self) -> T {
+            self.upstream.get()
+        }
+    }
+    impl<T, S: Give<wrappers::Normal<T>>> Give<wrappers::Normal<T>>
+        for AddNormalWrapperUnderUndirectedWrapper<S>
+    {
+        #[inline(always)]
+        fn give(&mut self, normal_wrapped_input: wrappers::Normal<T>) {
+            self.upstream.give(normal_wrapped_input);
+        }
+    }
+    impl<T, S: Give<wrappers::Undirected<wrappers::Normal<T>>>> Give<wrappers::Undirected<T>>
+        for AddNormalWrapperUnderUndirectedWrapper<S>
+    {
+        #[inline(always)]
+        fn give(&mut self, undirected_wrapped_input: wrappers::Undirected<T>) {
+            self.upstream.give(wrappers::Undirected(wrappers::Normal(
+                undirected_wrapped_input.0,
+            )));
+        }
+    }
 }
 pub mod downstream_modifiers {
     use super::*;
