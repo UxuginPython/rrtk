@@ -99,6 +99,31 @@ pub mod upstream {
             self.upstream.give(wrappers::Normal(input));
         }
     }
+    pub struct NullifyUpdateSignal<S> {
+        upstream: S,
+    }
+    impl<T, S: Get<T>> Get<T> for NullifyUpdateSignal<S> {
+        #[inline(always)]
+        fn get(&self) -> T {
+            self.upstream.get()
+        }
+    }
+    impl<S> Give<UpdateSignal> for NullifyUpdateSignal<S> {
+        #[inline(always)]
+        fn give(&mut self, _: UpdateSignal) {}
+    }
+    impl<T, S: Give<wrappers::Normal<T>>> Give<wrappers::Normal<T>> for NullifyUpdateSignal<S> {
+        #[inline(always)]
+        fn give(&mut self, normal_wrapped_input: wrappers::Normal<T>) {
+            self.upstream.give(normal_wrapped_input);
+        }
+    }
+    impl<T, S: Give<wrappers::Undirected<T>>> Give<wrappers::Undirected<T>> for NullifyUpdateSignal<S> {
+        #[inline(always)]
+        fn give(&mut self, normal_wrapped_input: wrappers::Undirected<T>) {
+            self.upstream.give(normal_wrapped_input);
+        }
+    }
 }
 pub mod downstream {
     use super::*;
