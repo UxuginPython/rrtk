@@ -7,11 +7,29 @@ pub trait Give<T> {
     fn give(&mut self, input: T);
 }
 pub struct UpdateSignal;
+pub trait Wrapper {
+    type Inner;
+    fn into_inner(self) -> Self::Inner;
+}
 pub mod wrappers {
     #[repr(transparent)]
     pub struct Normal<T>(pub T);
+    impl<T> super::Wrapper for Normal<T> {
+        type Inner = T;
+        #[inline(always)]
+        fn into_inner(self) -> T {
+            self.0
+        }
+    }
     #[repr(transparent)]
     pub struct Undirected<T>(pub T);
+    impl<T> super::Wrapper for Undirected<T> {
+        type Inner = T;
+        #[inline(always)]
+        fn into_inner(self) -> T {
+            self.0
+        }
+    }
 }
 pub mod upstream {
     use super::*;
