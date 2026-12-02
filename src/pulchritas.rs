@@ -15,7 +15,7 @@ pub mod wrappers {
     #[repr(transparent)]
     pub struct Undirected<T>(pub T);
 }
-pub mod upstream_modifier {
+pub mod upstream {
     use super::*;
     pub struct RemoveUndirectedWrapper<S> {
         upstream: S,
@@ -102,7 +102,7 @@ pub mod upstream_modifier {
         }
     }
 }
-pub mod downstream_modifiers {
+pub mod downstream {
     use super::*;
     ///Example downstream modifier. Use a real `Integral` stream for actual use.
     pub struct RectangularSum<T, S> {
