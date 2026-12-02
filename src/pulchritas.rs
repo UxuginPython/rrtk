@@ -174,37 +174,6 @@ pub mod upstream {
                 self.upstream.give(real_input.clone());
             }
         }
-        pub struct TypeSorter<T, S> {
-            upstream: S,
-            phantom: crate::PhantomData<T>,
-        }
-        impl<T, U, S: Get<U>> Get<U> for TypeSorter<T, S> {
-            #[inline(always)]
-            fn get(&self) -> U {
-                self.upstream.get()
-            }
-        }
-        //This is useless because wrappers::Undirected<T> can still implement Any, meaning that the
-        //Give implementations on whatever S is would conflict.
-        impl<T: Clone + 'static, Q: core::any::Any, S: Give<Q> + Give<wrappers::Undirected<T>>>
-            Give<Q> for TypeSorter<T, S>
-        {
-            #[inline]
-            fn give(&mut self, any_input: Q) {
-                let ref_any_input = &any_input as &dyn core::any::Any;
-                let maybe_concrete_input = ref_any_input.downcast_ref::<T>();
-                match maybe_concrete_input {
-                    Some(concrete_input) => {
-                        //FIXME: See if you can get rid of this clone call.
-                        self.upstream
-                            .give(wrappers::Undirected(concrete_input.clone()));
-                    }
-                    None => {
-                        self.upstream.give(any_input);
-                    }
-                }
-            }
-        }
         pub enum Differentiated<T, Q> {
             Differentiated(T),
             Other(Q),
