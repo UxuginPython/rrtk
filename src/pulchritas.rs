@@ -139,6 +139,14 @@ pub mod upstream {
             )));
         }
     }
+    impl<T, S: Give<wrappers::IndexIncrement<T>>> Give<wrappers::IndexIncrement<T>>
+        for AddNormalWrapperUnderUndirectedWrapper<S>
+    {
+        #[inline(always)]
+        fn give(&mut self, index_incremented_input: wrappers::IndexIncrement<T>) {
+            self.upstream.give(index_incremented_input);
+        }
+    }
     pub struct AddNormalWrapper<S> {
         upstream: S,
     }
