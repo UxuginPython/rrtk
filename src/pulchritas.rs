@@ -121,6 +121,18 @@ pub mod downstream {
             self.sum
         }
     }
+    impl<T: Copy, S> Get<wrappers::Undirected<T>> for RectangularSum<T, S> {
+        #[inline(always)]
+        fn get(&self) -> wrappers::Undirected<T> {
+            wrappers::Undirected(self.get())
+        }
+    }
+    impl<T, U, S: Get<wrappers::Normal<U>>> Get<wrappers::Normal<U>> for RectangularSum<T, S> {
+        #[inline(always)]
+        fn get(&self) -> wrappers::Normal<U> {
+            self.upstream.get()
+        }
+    }
     impl<T, U, S: Give<wrappers::Normal<U>>> Give<wrappers::Normal<U>> for RectangularSum<T, S> {
         #[inline(always)]
         fn give(&mut self, normal_wrapped_input: wrappers::Normal<U>) {
