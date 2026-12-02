@@ -6,9 +6,7 @@ pub trait Get<T> {
 pub trait Give<T> {
     fn give(&mut self, input: T);
 }
-pub trait Update {
-    fn update(&mut self);
-}
+pub struct UpdateSignal;
 pub mod wrappers {
     #[repr(transparent)]
     pub struct Normal<T>(pub T);
@@ -109,9 +107,12 @@ pub mod downstream {
         upstream: S,
         sum: T,
     }
-    impl<T: core::ops::AddAssign, S: Get<T>> Update for RectangularSum<T, S> {
+    impl<T: core::ops::AddAssign, S: Get<T> + Give<UpdateSignal>> Give<UpdateSignal>
+        for RectangularSum<T, S>
+    {
         #[inline]
-        fn update(&mut self) {
+        fn give(&mut self, _: UpdateSignal) {
+            self.upstream.give(UpdateSignal);
             self.sum += self.upstream.get();
         }
     }
