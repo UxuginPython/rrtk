@@ -39,9 +39,43 @@ pub mod wrappers {
             self.0
         }
     }
+    #[repr(transparent)]
+    pub struct IndexIncrement<T>(pub T);
+    impl<T> super::Wrapper for IndexIncrement<T> {
+        type Inner = T;
+        #[inline(always)]
+        fn new(inner: T) -> Self {
+            Self(inner)
+        }
+        #[inline(always)]
+        fn into_inner(self) -> T {
+            self.0
+        }
+    }
 }
 pub mod upstream {
     use super::*;
+    pub struct RemoveIndexIncrement<S> {
+        upstream: S,
+    }
+    impl<T, S: Get<T>> Get<T> for RemoveIndexIncrement<S> {
+        #[inline(always)]
+        fn get(&self) -> T {
+            self.upstream.get()
+        }
+    }
+    impl<T, S: Give<wrappers::Normal<T>>> Give<wrappers::Normal<T>> for RemoveIndexIncrement<S> {
+        #[inline(always)]
+        fn give(&mut self, normal_wrapped_input: wrappers::Normal<T>) {
+            self.upstream.give(normal_wrapped_input);
+        }
+    }
+    impl<T, S: Give<T>> Give<wrappers::IndexIncrement<T>> for RemoveIndexIncrement<S> {
+        #[inline(always)]
+        fn give(&mut self, index_incremented_input: wrappers::IndexIncrement<T>) {
+            self.upstream.give(index_incremented_input.0);
+        }
+    }
     pub struct RemoveUndirectedWrapper<S> {
         upstream: S,
     }
