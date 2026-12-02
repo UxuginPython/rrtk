@@ -151,6 +151,30 @@ pub mod upstream {
             self.upstream.give(normal_wrapped_input);
         }
     }
+    pub mod any_based {
+        use super::*;
+        pub struct Downcast<T, S> {
+            upstream: S,
+            phantom: crate::PhantomData<T>,
+        }
+        impl<T, U, S: Get<U>> Get<U> for Downcast<T, S> {
+            #[inline(always)]
+            fn get(&self) -> U {
+                self.upstream.get()
+            }
+        }
+        impl<T: Clone + 'static, Q: core::any::Any, S: Give<T>> Give<Q> for Downcast<T, S> {
+            #[inline]
+            fn give(&mut self, any_input: Q) {
+                let ref_any_input = &any_input as &dyn core::any::Any;
+                let real_input = ref_any_input
+                    .downcast_ref::<T>()
+                    .expect("tried to downcast to incorrect type");
+                //FIXME: See if you can get rid of this clone call.
+                self.upstream.give(real_input.clone());
+            }
+        }
+    }
 }
 pub mod downstream {
     use super::*;
