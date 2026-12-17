@@ -1320,7 +1320,7 @@ impl<T, MM: Integer, S: Integer> Quantity<T, MM, S> {
     ///Constructor for `Quantity`.
     ///
     ///This function is **unit-unsafe**.
-    #[inline]
+    #[inline(always)]
     pub const fn new(inner: T) -> Self {
         Self(PhantomData, PhantomData, inner)
     }
@@ -1340,6 +1340,23 @@ impl<T, MM: Integer, S: Integer> Quantity<T, MM, S> {
         unsafe { core::ptr::read(y_ptr) }
     }
 }
+macro_rules! algebraic_impl {
+    ($float_type: ty) => {
+        #[cfg(feature = "algebraic")]
+        impl<MM: Integer, S: Integer> Quantity<$float_type, MM, S> {
+            #[inline(always)]
+            pub const fn algebraic_add(self, rhs: Self) -> Self {
+                Self::new(self.2.algebraic_add(rhs.2))
+            }
+            #[inline(always)]
+            pub const fn algebraic_sub(self, rhs: Self) -> Self {
+                Self::new(self.2.algebraic_sub(rhs.2))
+            }
+        }
+    };
+}
+algebraic_impl!(f32);
+algebraic_impl!(f64);
 impl Quantity<i64, Zero, Zero> {
     ///Converts from `Quantity<i64, Zero, Zero>` to `DimensionlessInteger`.
     ///
