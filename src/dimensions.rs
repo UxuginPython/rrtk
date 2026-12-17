@@ -1352,6 +1352,20 @@ macro_rules! algebraic_impl {
             pub const fn algebraic_sub(self, rhs: Self) -> Self {
                 Self::new(self.2.algebraic_sub(rhs.2))
             }
+            #[inline(always)]
+            pub const fn algebraic_mul<RhsMM: Integer, RhsS: Integer>(
+                self,
+                rhs: Quantity<$float_type, RhsMM, RhsS>,
+            ) -> Quantity<$float_type, MM::Plus<RhsMM>, S::Plus<RhsS>> {
+                Quantity::new(self.2.algebraic_mul(rhs.2))
+            }
+            #[inline(always)]
+            pub const fn algebraic_div<RhsMM: Integer, RhsS: Integer>(
+                self,
+                rhs: Quantity<$float_type, RhsMM, RhsS>,
+            ) -> Quantity<$float_type, MM::Minus<RhsMM>, S::Minus<RhsS>> {
+                Quantity::new(self.2.algebraic_div(rhs.2))
+            }
         }
     };
 }
